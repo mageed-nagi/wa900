@@ -1,0 +1,222 @@
+diff --git a/target/linux/ath79/dts/qca9558_comfast_cf-wa900-v2.dts b/target/linux/ath79/dts/qca9558_comfast_cf-wa900-v2.dts
+new file mode 100644
+index 0000000..e99d12a
+--- /dev/null
++++ b/target/linux/ath79/dts/qca9558_comfast_cf-wa900-v2.dts
+@@ -0,0 +1,160 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++#include "qca955x.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++
++/ {
++	compatible = "comfast,cf-wa900-v2", "qca,qca9558";
++	model = "COMFAST CF-WA900 v2";
++
++	aliases {
++		label-mac-device = &eth0;
++		led-boot = &led_lan;
++		led-failsafe = &led_lan;
++		led-upgrade = &led_lan;
++	};
++
++	keys {
++		compatible = "gpio-keys";
++
++		reset {
++			label = "reset";
++			linux,code = <KEY_RESTART>;
++			gpios = <&gpio 19 GPIO_ACTIVE_LOW>;
++			debounce-interval = <60>;
++		};
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&jtag_disable_pins>;
++
++		led_lan: lan {
++			function = LED_FUNCTION_LAN;
++			color = <LED_COLOR_ID_BLUE>;
++			gpios = <&gpio 0 GPIO_ACTIVE_LOW>;
++		};
++
++		wlan2g {
++			label = "blue:wlan2g";
++			gpios = <&gpio 2 GPIO_ACTIVE_HIGH>;
++			linux,default-trigger = "phy1tpt";
++		};
++
++		wlan5g {
++			label = "blue:wlan5g";
++			gpios = <&gpio 3 GPIO_ACTIVE_LOW>;
++			linux,default-trigger = "phy0tpt";
++		};
++	};
++
++	watchdog {
++		compatible = "linux,wdt-gpio";
++
++		gpios = <&gpio 17 GPIO_ACTIVE_LOW>;
++		hw_algo = "toggle";
++		hw_margin_ms = <1200>;
++		always-running;
++	};
++};
++
++&spi {
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <50000000>;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				label = "u-boot";
++				reg = <0x000000 0x040000>;
++				read-only;
++			};
++
++			partition@40000 {
++				label = "art";
++				reg = <0x040000 0x010000>;
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					macaddr_art_0: macaddr@0 {
++						compatible = "mac-base";
++						reg = <0x0 0x6>;
++						#nvmem-cell-cells = <1>;
++					};
++
++					cal_art_1000: calibration@1000 {
++						reg = <0x1000 0x440>;
++					};
++
++					cal_art_5000: calibration@5000 {
++						reg = <0x5000 0x844>;
++					};
++				};
++			};
++
++			partition@50000 {
++				compatible = "denx,uimage";
++				label = "firmware";
++				reg = <0x050000 0x0fa0000>;
++			};
++
++			partition@ff0000 {
++				label = "art-backup";
++				reg = <0xff0000 0x010000>;
++				read-only;
++			};
++		};
++	};
++};
++
++&eth0 {
++	status = "okay";
++
++	nvmem-cells = <&macaddr_art_0 0>;
++	nvmem-cell-names = "mac-address";
++
++	pll-data = <0xbe000000 0xb0000101 0xb0001313>;
++
++	fixed-link {
++		speed = <1000>;
++		full-duplex;
++	};
++};
++
++&pcie0 {
++	status = "okay";
++
++	wifi@0,0 {
++		compatible = "qcom,ath10k";
++		reg = <0x0000 0 0 0 0>;
++		nvmem-cells = <&cal_art_5000>, <&macaddr_art_0 2>;
++		nvmem-cell-names = "calibration", "mac-address";
++	};
++};
++
++&wdt {
++	status = "disabled";
++};
++
++&wmac {
++	status = "okay";
++
++	nvmem-cells = <&macaddr_art_0 10>, <&cal_art_1000>;
++	nvmem-cell-names = "mac-address", "calibration";
++};
+diff --git a/target/linux/ath79/generic/base-files/etc/board.d/01_leds b/target/linux/ath79/generic/base-files/etc/board.d/01_leds
+index 870c2c3..cef200e 100644
+--- a/target/linux/ath79/generic/base-files/etc/board.d/01_leds
++++ b/target/linux/ath79/generic/base-files/etc/board.d/01_leds
+@@ -458,6 +458,9 @@ tplink,cpe510-v3)
+ 	ucidef_set_led_rssi "rssimediumhigh" "RSSIMEDIUMHIGH" "green:link3" "wlan0" "51" "100" "-50" "13"
+ 	ucidef_set_led_rssi "rssihigh" "RSSIHIGH" "green:link4" "wlan0" "76" "100" "-75" "13"
+ 	;;
++comfast,cf-wa900-v2)
++	ucidef_set_led_netdev "lan" "LAN" "blue:lan" "eth0"
++	;;
+ comfast,cf-e380ac-v2|\
+ tplink,tl-wr902ac-v1)
+ 	ucidef_set_led_netdev "lan" "LAN" "green:lan" "eth0"
+diff --git a/target/linux/ath79/generic/base-files/etc/board.d/02_network b/target/linux/ath79/generic/base-files/etc/board.d/02_network
+index 6be9d44..2568fc0 100644
+--- a/target/linux/ath79/generic/base-files/etc/board.d/02_network
++++ b/target/linux/ath79/generic/base-files/etc/board.d/02_network
+@@ -29,6 +29,7 @@ ath79_setup_interfaces()
+ 	comfast,cf-wr752ac-v1|\
+ 	comfast,cf-e130n-v2|\
+ 	comfast,cf-e380ac-v2|\
++	comfast,cf-wa900-v2|\
+ 	devolo,dvl1200i|\
+ 	devolo,dvl1750c|\
+ 	devolo,dvl1750i|\
+@@ -780,6 +781,7 @@ ath79_setup_macs()
+ 		label_mac=$wan_mac
+ 		;;
+ 	comfast,cf-e380ac-v2|\
++	comfast,cf-wa900-v2|\
+ 	netgear,wndr3700|\
+ 	netgear,wndr3700-v2|\
+ 	netgear,wndr3800|\
+diff --git a/target/linux/ath79/image/generic.mk b/target/linux/ath79/image/generic.mk
+index c5eb589..f0a01c4 100644
+--- a/target/linux/ath79/image/generic.mk
++++ b/target/linux/ath79/image/generic.mk
+@@ -825,6 +825,17 @@ define Device/comfast_cf-e380ac-v2
+ endef
+ TARGET_DEVICES += comfast_cf-e380ac-v2
+ 
++define Device/comfast_cf-wa900-v2
++  SOC := qca9558
++  DEVICE_VENDOR := COMFAST
++  DEVICE_MODEL := CF-WA900
++  DEVICE_VARIANT := v2
++  DEVICE_PACKAGES := kmod-ath10k-ct ath10k-firmware-qca988x-ct
++  IMAGE_SIZE := 16000k
++  SUPPORTED_DEVICES += comfast,cf-e380ac-v2
++endef
++TARGET_DEVICES += comfast_cf-wa900-v2
++
+ define Device/comfast_cf-e5
+   SOC := qca9531
+   DEVICE_VENDOR := COMFAST
